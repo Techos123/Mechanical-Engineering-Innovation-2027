@@ -42,6 +42,12 @@ public:
   // 目标航向采用 OPS 约定，deg，顺时针为正。
   inline void Set_Target_Angle(float __Target_Angle);
 
+  // OPS 世界坐标系中的目标位置，单位 mm。
+  inline void Set_Target_Global_X(float __Target_Global_X);
+  inline void Set_Target_Global_Y(float __Target_Global_Y);
+  inline void Set_Target_Global_Position(
+      float __Target_Global_X, float __Target_Global_Y);
+
   // 同时设置 X、Y 位置 PID 的参数。
   inline void Set_XY_K_P(float __K_P);
   inline void Set_XY_K_I(float __K_I);
@@ -129,6 +135,32 @@ inline void Class_Chassis_MW::Set_Chassis_Control_Type(
 inline void Class_Chassis_MW::Set_Target_Angle(float __Target_Angle)
 {
   Target_Angle = __Target_Angle;
+}
+
+/**
+ * @brief 设置 OPS 世界坐标系中的目标 X 坐标，单位 mm
+ */
+inline void Class_Chassis_MW::Set_Target_Global_X(float __Target_Global_X)
+{
+  Target_Global_X = __Target_Global_X;
+}
+
+/**
+ * @brief 设置 OPS 世界坐标系中的目标 Y 坐标，单位 mm
+ */
+inline void Class_Chassis_MW::Set_Target_Global_Y(float __Target_Global_Y)
+{
+  Target_Global_Y = __Target_Global_Y;
+}
+
+/**
+ * @brief 同时设置 OPS 世界坐标系中的目标 X、Y 坐标，单位 mm
+ */
+inline void Class_Chassis_MW::Set_Target_Global_Position(
+    float __Target_Global_X, float __Target_Global_Y)
+{
+  Target_Global_X = __Target_Global_X;
+  Target_Global_Y = __Target_Global_Y;
 }
 
 /**

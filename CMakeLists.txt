@@ -53,6 +53,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Code/App/robot.cpp
+    Code/App/Arm/crt_decare.cpp
     Code/Module/Device/Motor/Motor_PD42S1/dvc_motor_pd42s1.cpp
     Code/Module/Device/Motor/Motor_Servo/dvc_motor_servo.cpp
     Code/BSP/Driver/CAN/drv_can.cpp
@@ -60,7 +61,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Code/Module/Algorithm/Basic/alg_basic.cpp
     Code/Module/Device/Synex/dvc_synex.cpp
     Code/BSP/Driver/UART/drv_uart.cpp
-    Code/Module/OPS/dvc_ops.cpp
+    Code/Module/Device/OPS/dvc_ops.cpp
     Code/App/Chassis/Mecanum_for_42/crt_mw.cpp
     Code/Module/Algorithm/PID/alg_pid.cpp
 )
@@ -69,6 +70,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     Code/App
+    Code/App/Arm
     Code/Module/Device/Motor/Motor_PD42S1
     Code/Module/Device/Motor/Motor_Servo
     Code/BSP/Driver/CAN
@@ -76,7 +78,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Code/Module/Algorithm/Basic
     Code/Module/Device/Synex
     Code/BSP/Driver/UART
-    Code/Module/OPS
+    Code/Module/Device/OPS
     Code/App/Chassis/Mecanum_for_42
     Code/Module/Algorithm/PID
 )
