@@ -109,6 +109,49 @@ HAL_StatusTypeDef Class_Motor_PD42S1::Set_Target_Omega(const float &__Target_Ome
 }
 
 /**
+ * @brief 直接发送 0xF2 绝对位置指令
+ * @param __Angle 输出轴绝对目标角度，单位度，正负表示正向和反向位置
+ * @note 位置以驱动器当前零点为参考，不做单圈归一化。
+ *       最大角速度使用 Absolute_Position_Omega，加减速使用 Absolute_Position_Acceleration。
+ *       电机轴转速四舍五入为整数 RPM，位置按电机轴每圈 51200 计数换算并四舍五入。
+ *       调用方保证已完成初始化，角度及换算结果为有限值，
+ *       转速取整后在 0~6000 RPM 内，位置幅值取整后不超过 UINT32_MAX。
+ *       调用处保证完整指令之间至少间隔 2 ms，发送邮箱至少有两个空位，
+ *       同一 CAN 外设的发送操作串行执行，避免其他发送操作插入这两段数据。
+ *       不等待电机应答。
+ */
+void Class_Motor_PD42S1::Set_Target_Absolute_Angle(const float &__Angle)
+{
+  const uint16_t speed_rpm = static_cast<uint16_t>(
+      std::round(static_cast<double>(Absolute_Position_Omega) *
+                 Gearbox_Rate / BASIC_MATH_RPM_TO_RADPS));
+  const uint32_t position = static_cast<uint32_t>(
+      std::round(std::fabs(static_cast<double>(__Angle)) *
+                 Gearbox_Rate * 51200.0 / 360.0));
+
+  // 协议有效长度 13 字节，按 8 + 5 字节发送
+  uint8_t tx_data[13] = {0};
+  tx_data[0] = 0xC5;
+  tx_data[1] = Slave_Address;
+  tx_data[2] = 0xF2;
+  tx_data[3] = (__Angle < 0.0f) ? 1U : 0U;
+  tx_data[4] = Absolute_Position_Acceleration;
+  tx_data[5] = static_cast<uint8_t>(speed_rpm >> 8);
+  tx_data[6] = static_cast<uint8_t>(speed_rpm);
+  tx_data[7] = static_cast<uint8_t>(position >> 24);
+  tx_data[8] = static_cast<uint8_t>(position >> 16);
+  tx_data[9] = static_cast<uint8_t>(position >> 8);
+  tx_data[10] = static_cast<uint8_t>(position);
+  tx_data[11] = Basic_Math_Sum_8(tx_data, 11);
+  tx_data[12] = 0x5C;
+
+  Tx_Transaction_Busy = true;
+  (void)CAN_Transmit_Data(CAN_Handler, CAN_Tx_ID, tx_data, 8);
+  (void)CAN_Transmit_Data(CAN_Handler, CAN_Tx_ID, &tx_data[8], 5);
+  Tx_Transaction_Busy = false;
+}
+
+/**
  * @brief 直接发送 0xF3 相对位置指令，每次调用执行一次相对位移
  * @param __Angle 输出轴相对角度，单位度，正负表示正反转
  * @note 最大角速度使用头文件中的 Relative_Position_Omega，默认 300 RPM；

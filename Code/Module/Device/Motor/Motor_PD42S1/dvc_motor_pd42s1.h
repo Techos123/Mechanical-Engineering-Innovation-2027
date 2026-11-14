@@ -32,6 +32,8 @@ public:
   // HAL_OK仅表示两帧已入邮箱; HAL_BUSY表示邮箱不足, HAL_ERROR表示CAN未启动/提交失败。
   HAL_StatusTypeDef Set_Target_Omega(const float &__Target_Omega);
 
+  void Set_Target_Absolute_Angle(const float &__Angle);
+
   void Set_Target_Relative_Angle(const float &__Angle);
 
   void Set_Status_DISABLE();
@@ -67,6 +69,10 @@ protected:
   float Gearbox_Rate = 1.0f;
   // 速度模式加减速档位，0~200；0 表示直接启动
   const uint8_t Speed_Acceleration = 0U;
+  // 绝对位置模式加减速档位，0~200；0 表示直接启动
+  const uint8_t Absolute_Position_Acceleration = 25U;
+  // 绝对位置模式的输出轴最大角速度，rad/s；300 RPM = 10π rad/s
+  const float Absolute_Position_Omega = 31.415926536f;
   // 相对位置模式加减速档位，0~200；0 表示直接启动
   const uint8_t Relative_Position_Acceleration = 25U;
   // 相对位置模式的输出轴最大角速度，rad/s；300 RPM = 10π rad/s
