@@ -54,6 +54,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Code/App/robot.cpp
     Code/Module/Device/Motor/Motor_PD42S1/dvc_motor_pd42s1.cpp
+    Code/Module/Device/Motor/Motor_Servo/dvc_motor_servo.cpp
     Code/BSP/Driver/CAN/drv_can.cpp
     Code/BSP/System/Timestamp/sys_timestamp.cpp
     Code/Module/Algorithm/Basic/alg_basic.cpp
@@ -69,6 +70,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     Code/App
     Code/Module/Device/Motor/Motor_PD42S1
+    Code/Module/Device/Motor/Motor_Servo
     Code/BSP/Driver/CAN
     Code/BSP/System/Timestamp
     Code/Module/Algorithm/Basic
