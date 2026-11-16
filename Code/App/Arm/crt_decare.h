@@ -10,31 +10,30 @@
 #include "dvc_motor_servo.h"
 
 /**
- * @brief 夹爪开合状态，与舵机角度表的下标一致
+ * @brief 夹爪开合状态
+ * @note 枚举只表示逻辑状态，对应的舵机目标角度在 crt_decare.cpp 内标定。
  */
-enum Enum_Gripper_State
+enum Enum_Gripper_State : uint8_t
 {
-  Gripper_State_OPEN = 0,
-  Gripper_State_CLOSED,
+  Open = 0, // 张开
+  Closed,   // 闭合
 };
 
 /**
  * @brief 机械臂预设位姿
- * @note 关节角度单位为度，以各驱动器的当前零点为参考。
+ * @note 关节目标位置为 PD42S1 编码器计数，每转 51200 计数，
+ *       以各驱动器的当前零点为参考；夹爪为逻辑开关状态。
  *       数组下标 0、1、2 依次对应从机 0x05、0x06、0x07。
  */
 struct Struct_Arm_Pose
 {
-  float Joint_Angle[3];
+  int Joint_Encoder[3];
   Enum_Gripper_State Gripper_State;
 };
 
-// 夹爪张开、闭合对应的舵机角度，待实测后分别修改，单位度。
-inline constexpr float Gripper_Angle[2] = {0.0f, 0.0f};
-
-// 初始化位姿：三个关节暂定 0 度，夹爪张开。
+// 初始化位姿：三个关节暂定编码器 0，夹爪张开。
 inline constexpr Struct_Arm_Pose Arm_Init_Pose = {
-    {0.0f, 0.0f, 0.0f}, Gripper_State_OPEN};
+    {0, 0, 0}, Open};
 
 /**
  * @brief CAN2 三关节机械臂，TIM1 CH1 PWM 舵机夹爪
@@ -46,7 +45,7 @@ inline constexpr Struct_Arm_Pose Arm_Init_Pose = {
  *       4. Init 和关节控制接口包含任务延时，不在中断或关中断时调用。
  *       5. 同一 CAN2 的命令发送、查询及本类接口由调用方串行调度，
  *          每条电机命令提交前保证至少有两个空闲发送邮箱。
- *       6. 调用方保证关节索引、枚举及角度合法，不做运行时参数校验。
+ *       6. 调用方保证关节索引、枚举及编码器计数合法，不做运行时参数校验。
  */
 class Class_Arm_Decare
 {
@@ -60,14 +59,26 @@ public:
 
   void Set_Gripper_State(Enum_Gripper_State State);
 
-  // Joint_Index 为 0~2；Angle 为输出轴绝对目标角度，单位度。
-  void Set_Joint_Angle(uint8_t Joint_Index, float Angle);
+  // Joint_Index 为 0~2；Target_Encoder 为输出轴绝对目标位置，单位编码器计数。
+  void Set_Joint_Position(uint8_t Joint_Index, int Target_Encoder);
 
-  // 一次传入三个关节的绝对目标角度，依次发送，不等待机械运动完成。
-  void Set_Joint_Angles(float Joint1, float Joint2, float Joint3);
+  // 一次传入三个关节的绝对目标编码器位置，依次发送，不等待机械运动完成。
+  void Set_Joint_Positions(int Joint1, int Joint2, int Joint3);
 
-  // 一次设置三个关节的绝对目标角度和夹爪状态。
+  // 一次设置三个关节的绝对目标编码器位置和夹爪状态。
   void Set_Pose(const Struct_Arm_Pose &Pose);
+
+  // 直接传参版本，避免在调用点构造聚合体。
+  void Set_Pose(int Joint1, int Joint2, int Joint3,
+                Enum_Gripper_State Gripper_State);
+
+  void Process_Position_Query();
+
+  void CAN_RxCpltCallback(const CAN_RxHeaderTypeDef &Rx_Header,
+                          const uint8_t *Rx_Buffer);
+
+protected:
+  uint8_t Query_Motor_Index = 0U;
 };
 
 #endif // CRT_DECARE_H

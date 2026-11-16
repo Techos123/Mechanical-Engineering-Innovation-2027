@@ -13,7 +13,7 @@ extern "C"
 
   void Robot_Init(void);
   void OSTaskInit();
-  void StartMOTOR42TASK(void *argument);
+  void StartARMTASK(void *argument);
   void StartSYNEXTASK(void *argument);
 
 #ifdef __cplusplus

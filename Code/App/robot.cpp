@@ -5,27 +5,36 @@
 #include "main.h"
 #include "task.h"
 
+#include "crt_decare.h"
 #include "drv_can.h"
 #include "drv_uart.h"
-#include "dvc_motor_pd42s1.h"
 #include "dvc_synex.h"
 
-osThreadId_t motor42TaskHandle;
+
+osThreadId_t ArmTaskHandle;
 osThreadId_t SynexHandle;
 
-Class_Motor_PD42S1 Motor;
+Class_Arm_Decare arm;
 Class_Serialplot Synex;
 
-float target_omega = 0.0f;
+static void CAN2_PD42S1_Rx_Callback(CAN_RxHeaderTypeDef &Header,
+                                   uint8_t *Buffer)
+{
+  arm.CAN_RxCpltCallback(Header, Buffer);
+}
+
+int jiont1 = 0;
+int jiont2 = 0;
+int jiont3 = 0;
+
+Enum_Gripper_State gripper_state = Closed;
 
 static char Variable_Assignment_List[][SERIALPLOT_RX_VARIABLE_ASSIGNMENT_MAX_LENGTH] = {
-    // 电机调PID
-    "x",
-    "y",
-    "z",
-    "stop",
-    "start",
-
+    // 关节目标位置，单位编码器计数（每转 51200 计数）
+    "jiont1",
+    "jiont2",
+    "jiont3",
+    "gripper",
 };
 
 void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
@@ -35,19 +44,22 @@ void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
   {
     case (0):
     {
-      target_omega = Synex.Get_Variable_Value();
+      jiont1 = static_cast<int>(Synex.Get_Variable_Value());
       break;
     }
     case (1):
     {
+      jiont2 = static_cast<int>(Synex.Get_Variable_Value());
       break;
     }
     case (2):
     {
+      jiont3 = static_cast<int>(Synex.Get_Variable_Value());
       break;
     }
     case (3):
     {
+      gripper_state = (gripper_state == Open) ? Closed : Open;
       break;
     }
     case (4):
@@ -69,10 +81,10 @@ void Robot_Init()
   SYS_Timestamp.Init(&htim5);
   HAL_TIM_Base_Start(&htim5);
 
-  
   CAN_Init(&hcan1, CAN_Frame_Type::Extended, nullptr);
+  CAN_Init(&hcan2, CAN_Frame_Type::Extended, CAN2_PD42S1_Rx_Callback);
 
-  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 5, (char **)Variable_Assignment_List, Serialplot_Data_Type_FLOAT);
+  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 4, (char **)Variable_Assignment_List, Serialplot_Data_Type_INT32);
   UART_Init(&huart6, UART_Synex_Call_Back, 512);
 
   OSTaskInit(); // 创建基础任务
@@ -87,13 +99,13 @@ void Robot_Init()
  */
 void OSTaskInit()
 {
-  const osThreadAttr_t motor42Task_attributes = {
+  const osThreadAttr_t ArmTask_attributes = {
 
-      .name = "motor42Task",
+      .name = "ArmTask",
       .stack_size = 1024 * 4,
       .priority = osPriorityAboveNormal,
   };
-  motor42TaskHandle = osThreadNew(StartMOTOR42TASK, NULL, &motor42Task_attributes);
+  ArmTaskHandle = osThreadNew(StartARMTASK, NULL, &ArmTask_attributes);
 
   const osThreadAttr_t Synex_attributes = {
       .name = "SynexTask",
@@ -103,15 +115,15 @@ void OSTaskInit()
   SynexHandle = osThreadNew(StartSYNEXTASK, NULL, &Synex_attributes);
 }
 
-void StartMOTOR42TASK(void *argument)
+void StartARMTASK(void *argument)
 {
-  Motor.Clear_State(); // 清除失能、刹车和堵转状态
+  arm.Init();
 
   for (;;)
   {
-    Motor.Set_Target_Omega(target_omega);
-
-    osDelay(2);
+    arm.Set_Pose(jiont1, jiont2, jiont3, gripper_state);
+    arm.Process_Position_Query();
+    osDelay(2U);
   }
 }
 
@@ -120,7 +132,7 @@ void StartSYNEXTASK(void *argument)
 
   for (;;)
   {
-    Synex.Set_Data(&target_omega);
+    Synex.Set_Data(&jiont1,&jiont2,&jiont3);
     Synex.JustFloat_Output();
     osDelay(2);
   }

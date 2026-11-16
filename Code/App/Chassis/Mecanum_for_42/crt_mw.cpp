@@ -30,10 +30,10 @@ void Class_Chassis_MW::Init(Class_OPS *__OPS)
   PID_YawAngle.Init(
       0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 2.0f, 0.002f, 0.01f);
 
-  Motor_Wheel[0].Init(&hcan1, 0x01);
-  Motor_Wheel[1].Init(&hcan1, 0x02);
-  Motor_Wheel[2].Init(&hcan1, 0x03);
-  Motor_Wheel[3].Init(&hcan1, 0x04);
+  Motor_Wheel[0].Init_Speed_Mode(&hcan1, 0x01U, 1.0f);
+  Motor_Wheel[1].Init_Speed_Mode(&hcan1, 0x02U, 1.0f);
+  Motor_Wheel[2].Init_Speed_Mode(&hcan1, 0x03U, 1.0f);
+  Motor_Wheel[3].Init_Speed_Mode(&hcan1, 0x04U, 1.0f);
 }
 
 /**
