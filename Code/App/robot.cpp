@@ -44,17 +44,17 @@ void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
   {
     case (0):
     {
-      jiont1 = static_cast<int>(Synex.Get_Variable_Value());
+      jiont1 = static_cast<int>(Synex.Get_Variable_Value() * 10);
       break;
     }
     case (1):
     {
-      jiont2 = static_cast<int>(Synex.Get_Variable_Value());
+      jiont2 = static_cast<int>(Synex.Get_Variable_Value() * 10);
       break;
     }
     case (2):
     {
-      jiont3 = static_cast<int>(Synex.Get_Variable_Value());
+      jiont3 = static_cast<int>(Synex.Get_Variable_Value() * 10);
       break;
     }
     case (3):
@@ -129,10 +129,16 @@ void StartARMTASK(void *argument)
 
 void StartSYNEXTASK(void *argument)
 {
+  float joint1_float = 0.0f;
+  float joint2_float = 0.0f;
+  float joint3_float = 0.0f;
 
   for (;;)
   {
-    Synex.Set_Data(&jiont1,&jiont2,&jiont3);
+    joint1_float = static_cast<float>(jiont1);
+    joint2_float = static_cast<float>(jiont2);
+    joint3_float = static_cast<float>(jiont3);
+    Synex.Set_Data(&joint1_float, &joint2_float, &joint3_float);
     Synex.JustFloat_Output();
     osDelay(2);
   }

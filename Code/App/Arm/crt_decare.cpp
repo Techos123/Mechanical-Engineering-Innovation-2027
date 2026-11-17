@@ -8,8 +8,6 @@
 #include "cmsis_os2.h"
 #include "tim.h"
 
-#include <limits>
-
 namespace
 {
 // 夹爪标定：逻辑状态对应的舵机目标角度，单位度。
@@ -28,21 +26,15 @@ constexpr float Gripper_Angle_Of(Enum_Gripper_State State)
 
 void Class_Arm_Decare::Init(float Gripper_Max_Angle)
 {
-  constexpr uint8_t acceleration_rpm_per_second = 25U;
-  constexpr uint16_t speed_rpm = 300U;
-  // Keep the existing unrestricted joint encoder command range until joint limits are defined.
-  const int max_encoder = std::numeric_limits<int>::max();
-  const int min_encoder = std::numeric_limits<int>::lowest();
-
   Motor_Joint[0].Init_Absolute_Position_Mode(
-      &hcan2, 0x05U, acceleration_rpm_per_second, speed_rpm,
-      max_encoder, min_encoder);
+      &hcan2, 0x05U, 0, 0,
+      0, 0);
   Motor_Joint[1].Init_Absolute_Position_Mode(
-      &hcan2, 0x06U, acceleration_rpm_per_second, speed_rpm,
-      max_encoder, min_encoder);
+      &hcan2, 0x06U, 0, 0,
+      0, 0);
   Motor_Joint[2].Init_Absolute_Position_Mode(
-      &hcan2, 0x07U, acceleration_rpm_per_second, speed_rpm,
-      max_encoder, min_encoder);
+      &hcan2, 0x07U, 50, 400,
+      156700, -102210);
   Query_Motor_Index = 0U;
 
   Motor_Gripper.Init(

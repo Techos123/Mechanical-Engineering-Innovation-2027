@@ -50,8 +50,7 @@ inline constexpr Struct_Arm_Pose Arm_Init_Pose = {
 class Class_Arm_Decare
 {
 public:
-  Class_Motor_PD42S1 Motor_Joint[3];
-  Class_Motor_Servo Motor_Gripper;
+  
 
   // 舵机物理最大转角默认 180 度，应按实际舵机规格传入。
   // 初始化设备后，内部发送一次 Arm_Init_Pose，不执行零点标定。
@@ -79,6 +78,11 @@ public:
 
 protected:
   uint8_t Query_Motor_Index = 0U;
+
+  Class_Motor_PD42S1 Motor_Joint[3];
+  Class_Motor_Servo Motor_Gripper;
+
+  
 };
 
 #endif // CRT_DECARE_H
