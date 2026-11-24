@@ -71,7 +71,7 @@ void Class_OPS::Init(UART_HandleTypeDef *huart)
   UART_Manage_Object = UART_Get_Manage_Object(huart);
   Data_Telemetry = {};
   Data_ACK = {};
-  OPS_Status = OPS_Status_DISABLE;
+  OPS_Status = OPS_Status_ENABLE;
   Last_Alive_Sequence = 0;
   Rx_Length = 0;
   Next_Command_Sequence = 0;

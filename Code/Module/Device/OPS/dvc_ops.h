@@ -97,7 +97,7 @@ protected:
   Struct_UART_Manage_Object *UART_Manage_Object = nullptr;
   Struct_OPS_Telemetry_Data Data_Telemetry{};
   Struct_OPS_ACK_Data Data_ACK{};
-  volatile Enum_OPS_Status OPS_Status = OPS_Status_DISABLE;
+  volatile Enum_OPS_Status OPS_Status = OPS_Status_ENABLE;
   // 上次存活检查看到的遥测序号。
   uint16_t Last_Alive_Sequence = 0;
   // LEN 为一个字节，缓存最大通用帧，以便整帧跳过未定义载荷的状态帧。
