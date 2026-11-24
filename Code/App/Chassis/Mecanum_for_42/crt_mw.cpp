@@ -58,7 +58,7 @@ void Class_Chassis_MW::TIM_2ms_Resolution_PeriodElapsedCallback()
  * @brief 底盘电机输出回调
  * @note 内部包含 osDelay，必须在 RTOS 任务上下文调用。
  */
-void Class_Chassis_MW::TIM_2ms_Control_PeriodElapsedCallback()
+void Class_Chassis_MW::Control_PeriodElapsedCallback()
 {
   Output_To_Motor();
 }
@@ -112,19 +112,14 @@ void Class_Chassis_MW::Dynamics_Inverse_Resolution()
   const float vx_world = PID_Global_X.Get_Out();
   const float vy_world = PID_Global_Y.Get_Out();
 
-  // 按安装关系映射到上电时的车体坐标系。
-  // OPS +X 对应车体 +Y，OPS +Y 对应车体 -X。
-  const float vx_zero = -vy_world;
-  const float vy_zero = vx_world;
-
-  // 实际航向直接使用 OPS yaw，上电为 0 deg，顺时针为正。
+  // OPS +X 向左、+Y 向后；yaw=0 时分别对应车体 +Y 和 -X。
+  // OPS yaw 顺时针为正，将安装轴映射和实时航向旋转合并计算。
   const float yaw_rad = Angle_Yaw * BASIC_MATH_DEG_TO_RAD;
   const float c = arm_cos_f32(yaw_rad);
   const float s = arm_sin_f32(yaw_rad);
 
-  // 上电车体系 -> 当前车体系，X 向前、Y 向左。
-  const float vx_body = c * vx_zero - s * vy_zero;
-  const float vy_body = s * vx_zero + c * vy_zero;
+  const float vx_body = -s * vx_world - c * vy_world;
+  const float vy_body = c * vx_world - s * vy_world;
 
   // 绕 Z 轴的角速度，单位 rad/s，逆时针为正。
   const float omega = PID_YawAngle.Get_Out();
@@ -158,8 +153,8 @@ void Class_Chassis_MW::Output_To_Motor()
       // 底盘失能
       for (int i = 0; i < 4; i++)
       {
-        Motor_Wheel[i].Set_Target_Omega(0.0f);
-        osDelay(2);
+        Motor_Wheel[i].Set_Status_DISABLE();
+        osDelay(3);
       }
       break;
     }
@@ -168,9 +163,19 @@ void Class_Chassis_MW::Output_To_Motor()
       for (int i = 0; i < 4; i++)
       {
         Motor_Wheel[i].Set_Target_Omega(Target_Wheel_Omega[i]);
-        osDelay(2);
+        osDelay(3);
       }
       break;
     }
+  }
+}
+
+
+void Class_Chassis_MW::Start_Motor()
+{
+  for (int i = 0; i < 4; i++)
+  {
+    Motor_Wheel[i].Set_Status_ENABLE();
+    osDelay(3);
   }
 }

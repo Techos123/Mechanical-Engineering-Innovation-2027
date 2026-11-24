@@ -66,13 +66,15 @@ public:
   void TIM_2ms_Resolution_PeriodElapsedCallback();
 
   // 内部包含 osDelay，必须由 RTOS 任务调用。
-  void TIM_2ms_Control_PeriodElapsedCallback();
+  void Control_PeriodElapsedCallback();
+
+  void Start_Motor();
 
 protected:
   // 几何尺寸，单位 m。
-  const float Wheel_Radius = 0.077f;
-  const float Wheel_Point_X = 0.36693f;
-  const float Wheel_Point_Y = 0.41638f;
+  const float Wheel_Radius = 0.0375f;
+  const float Wheel_Point_X = 0.150f;
+  const float Wheel_Point_Y = 0.150f;
 
   // OPS 约定下的目标航向，deg，顺时针为正。
   float Target_Angle = 0.0f;
@@ -91,7 +93,7 @@ protected:
   bool Manual_Disable = false;
 
   Enum_Chassis_Control_Type Chassis_Control_Type =
-      Chassis_Control_Type_DISABLE;
+      Chassis_Control_Type_NORMAL;
 
   void Resolve_PID();
 
