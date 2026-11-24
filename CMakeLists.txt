@@ -62,8 +62,9 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Code/Module/Device/Synex/dvc_synex.cpp
     Code/BSP/Driver/UART/drv_uart.cpp
     Code/Module/Device/OPS/dvc_ops.cpp
-    Code/App/Chassis/Mecanum_for_42/crt_mw.cpp
+    Code/App/Chassis/Mecanum_for_42/crt_mw_v2.cpp
     Code/Module/Algorithm/PID/alg_pid.cpp
+    
 )
 
 # Add include paths
