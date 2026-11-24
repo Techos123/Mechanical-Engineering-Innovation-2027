@@ -1,6 +1,6 @@
 ---
 name: grilling
-description: Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.
+description: 对用户的计划、方案、架构取舍或技术路线做对抗性追问（设计树 + 逐轮提问），直到暴露隐含假设、达成共识。当用户抛出尚未拍板、且后续会照此动手的设计决策时主动启用，尤其在其表述含糊或带犹豫时（"想改成…""要不要用 A 还是 B""这样行不行""靠谱吗""我打算把 X 换成 Y"），或一次性给出一段设想/架构说明让你评价时。不用于：具体报错诊断、代码事实查询、已经拍板只需实现的任务。
 ---
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
