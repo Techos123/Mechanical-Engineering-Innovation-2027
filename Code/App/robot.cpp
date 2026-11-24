@@ -53,7 +53,12 @@ static char Variable_Assignment_List[][SERIALPLOT_RX_VARIABLE_ASSIGNMENT_MAX_LEN
     "kd",
     "iom",
     "om",
-    "stop"
+    "stop",
+    "ap",
+    "ai",
+    "ad",
+    "aiom",
+    "aom"
 
 };
 
@@ -110,6 +115,34 @@ void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
       Chassis.Set_Chassis_Control_Type(Chassis_Control_Type_DISABLE);
       break;
     }
+    case (9):
+    {
+      kp = ;
+      Chassis.Set_XY_K_P(Synex.Get_Variable_Value());
+      break;
+    }
+    case (4):
+    {
+      ki = Synex.Get_Variable_Value();
+      Chassis.Set_XY_K_I(ki);
+      break;
+    }
+    case (5):
+    {
+      kd = Synex.Get_Variable_Value();
+      Chassis.Set_XY_K_D(kd);
+      break;
+    }
+    case (6):
+    {
+      Chassis.Set_XY_I_Out_Max(Synex.Get_Variable_Value());
+      break;
+    }
+    case (7):
+    {
+      Chassis.Set_XY_Out_Max(Synex.Get_Variable_Value());
+      break;
+    }
 
     default:
       break;
@@ -139,7 +172,7 @@ void Robot_Init()
 
   // CAN_Init(&hcan2, CAN_Frame_Type::Extended, CAN2_PD42S1_Rx_Callback);
 
-  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 9, (char **)Variable_Assignment_List, Serialplot_Data_Type_INT32);
+  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 14, (char **)Variable_Assignment_List, Serialplot_Data_Type_INT32);
   UART_Init(&huart6, UART_Synex_Call_Back, 512);
 
   OSTaskInit(); // 创建基础任务
