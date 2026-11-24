@@ -117,30 +117,27 @@ void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
     }
     case (9):
     {
-      kp = ;
-      Chassis.Set_XY_K_P(Synex.Get_Variable_Value());
+      Chassis.Set_Yaw_K_P(Synex.Get_Variable_Value());
       break;
     }
-    case (4):
+    case (10):
     {
-      ki = Synex.Get_Variable_Value();
-      Chassis.Set_XY_K_I(ki);
+      Chassis.Set_Yaw_K_I(Synex.Get_Variable_Value());
       break;
     }
-    case (5):
+    case (11):
     {
-      kd = Synex.Get_Variable_Value();
-      Chassis.Set_XY_K_D(kd);
+      Chassis.Set_Yaw_K_D(Synex.Get_Variable_Value());
       break;
     }
-    case (6):
+    case (12):
     {
-      Chassis.Set_XY_I_Out_Max(Synex.Get_Variable_Value());
+      Chassis.Set_Yaw_I_Out_Max(Synex.Get_Variable_Value());
       break;
     }
-    case (7):
+    case (13):
     {
-      Chassis.Set_XY_Out_Max(Synex.Get_Variable_Value());
+      Chassis.Set_Yaw_Out_Max(Synex.Get_Variable_Value());
       break;
     }
 
