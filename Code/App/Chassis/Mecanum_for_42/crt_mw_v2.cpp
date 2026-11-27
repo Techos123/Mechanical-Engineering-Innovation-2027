@@ -1,4 +1,4 @@
-#include "crt_mw.h"
+#include "crt_mw_v2.h"
 #include "alg_basic.h"
 #include "cmsis_os2.h"
 
@@ -8,6 +8,10 @@
  *        2[1] 3[2]
  *        俯视图，上排为车头：0=左前、1=左后、2=右后、3=右前。
  *        车体系：前 X、左 Y、上 Z，绕 +Z 逆时针为正。
+ *        OPS 实测方向表见 crt_mw_v2.h。当前解算直接使用实测对应的 yaw 旋转矩阵。
+ *
+ *        时序：解算 6 ms，下发电机命令 12 ms 一轮，一轮 4 个 3 ms 槽。
+ *        每槽只发一条命令，命令之间的 ≥2 ms 间隔由调用方的 osDelay(3) 保证。
  */
 
 namespace
@@ -46,14 +50,13 @@ void Class_Chassis_MW::Init(Class_OPS *__OPS)
   Angle_Yaw = OPS->Get_Angle_Yaw();
   Target_Angle = Angle_Yaw;
 
-  // 保留源码中的 X、Y PID 初始化。
-  // 位置输入为 mm，速度输出按 m/s 定义。
-  PID_Global_X.Init(0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 8.0f, 0.002f);
-  PID_Global_Y.Init(0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 8.0f, 0.002f);
+  // 位置 PID：输入 mm，输出 m/s。时间片 0.006 s = 解算周期 6 ms。
+  PID_Global_X.Init(0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 8.0f, 0.006f);
+  PID_Global_Y.Init(0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 8.0f, 0.006f);
 
-  // 航向输入为 deg，角速度输出按 rad/s 定义。
+  // 航向 PID：输入 deg，输出 rad/s。时间片同为 6 ms。
   PID_YawAngle.Init(
-      0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 2.0f, 0.002f, 0.01f);
+      0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 2.0f, 0.006f, 0.01f);
 
   Motor_Wheel[0].Init_Speed_Mode(&hcan1, 0x01U, 1.0f);
   Motor_Wheel[1].Init_Speed_Mode(&hcan1, 0x02U, 1.0f);
@@ -62,30 +65,97 @@ void Class_Chassis_MW::Init(Class_OPS *__OPS)
 }
 
 /**
- * @brief 底盘解算回调，按 2 ms 周期调度
+ * @brief 底盘解算回调，按 6 ms 周期调度
+ * @note 纯计算：只产出四轮目标角速度，不做使能/失能判定
+ *       （判定放在 Control_Wheel() 的下发槽里，直接看 OPS 状态与人工锁）。
  */
-void Class_Chassis_MW::TIM_2ms_Resolution_PeriodElapsedCallback()
+void Class_Chassis_MW::TIM_6ms_Resolution_PeriodElapsedCallback()
 {
   Resolve_PID();
   Dynamics_Inverse_Resolution();
+}
 
-  // 手动失能时保持模式，不随 OPS 在线状态更新。
-  if (!Manual_Disable)
+/**
+ * @brief 下发状态判定
+ * @note 只切换 Send_State，不发任何 CAN 帧；是唯一读取 OPS 在线状态与人工锁的地方。
+ *       由解算任务每 6 ms 调用一次，对掉线/stop 的响应最坏滞后 6 ms。
+ */
+void Class_Chassis_MW::Update_Send_State()
+{
+  // 允许动的唯一判据：OPS 在线 且 未被人为锁定。
+  const bool Allowed = (OPS->Get_Status() == OPS_Status_ENABLE) && !Manual_Disable;
+
+  switch (Send_State)
   {
-    Chassis_Control_Type =
-        OPS->Get_Status() == OPS_Status_ENABLE
-            ? Chassis_Control_Type_NORMAL
-            : Chassis_Control_Type_DISABLE;
+    case Chassis_Send_State_ENABLE:
+    case Chassis_Send_State_NORMAL:
+    {
+      if (!Allowed)
+      {
+        Send_State = Chassis_Send_State_DISABLE;
+        Enable_Remaining = 0U;
+      }
+      else if (Enable_Remaining == 0U)
+      {
+        // 四条使能已在上一轮发完，本轮开始发速度。
+        Send_State = Chassis_Send_State_NORMAL;
+      }
+      break;
+    }
+    case Chassis_Send_State_DISABLE:
+    default:
+    {
+      if (Allowed)
+      {
+        Send_State = Chassis_Send_State_ENABLE;
+        Enable_Remaining = 4U;
+      }
+      break;
+    }
   }
 }
 
 /**
- * @brief 底盘电机输出回调
- * @note 内部包含 osDelay，必须在 RTOS 任务上下文调用。
+ * @brief 一轮下发：遍历四台电机，每条命令之间间隔一个槽
+ * @note 一条命令占一个 3 ms 槽，四条命令 + 末尾槽 = 12 ms 一轮。
+ *       同一条总线上的不同命令之间必须 ≥2 ms：1 ms 节拍下 osDelay(3)
+ *       的实际延时为 (2, 3] ms，这是能证明该间隔的最小写法。
+ *       不读 OPS、不读人工锁，只按 Send_State 机械执行；
+ *       状态由解算任务通过 Update_Send_State() 维护。
+ * @note 内部含 osDelay，必须在 RTOS 任务上下文调用。
  */
-void Class_Chassis_MW::Control_PeriodElapsedCallback()
+void Class_Chassis_MW::Control_Wheel()
 {
-  Output_To_Motor();
+  for (uint8_t i = 0U; i < 4U; i++)
+  {
+    switch (Send_State)
+    {
+      case Chassis_Send_State_NORMAL:
+      {
+        Motor_Wheel[i].Set_Target_Omega(Target_Wheel_Omega[i]);
+        break;
+      }
+      case Chassis_Send_State_ENABLE:
+      {
+        Motor_Wheel[i].Set_Status_ENABLE();
+        // 只递减计数；转 NORMAL 由下一轮的 Update_Send_State() 完成。
+        if (Enable_Remaining > 0U)
+        {
+          Enable_Remaining--;
+        }
+        break;
+      }
+      case Chassis_Send_State_DISABLE:
+      default:
+      {
+        Motor_Wheel[i].Set_Status_DISABLE();
+        break;
+      }
+    }
+
+    // 槽间隔：同时保证本条命令与下一条命令之间 ≥2 ms。
+    osDelay(3U);
+  }
 }
 
 /**
@@ -122,6 +192,8 @@ void Class_Chassis_MW::Resolve_PID()
   PID_YawAngle.TIM_Calculate_PeriodElapsedCallback();
 
   // 位置目标与反馈均使用 OPS 世界坐标，单位 mm。
+  // X/Y 位置反馈直接使用 OPS 当前运行坐标系中的 pose.Global_X/Y，不要按 yaw
+  // 再旋转位置值。上位机按本次启动位置发布目标，MCU 不做跨启动场地坐标映射。
   PID_Global_X.Set_Target(Target_Global_X);
   PID_Global_X.Set_Now(pose.Global_X);
   PID_Global_X.TIM_Calculate_PeriodElapsedCallback();
@@ -140,22 +212,15 @@ void Class_Chassis_MW::Dynamics_Inverse_Resolution()
   const float vx_world = PID_Global_X.Get_Out();
   const float vy_world = PID_Global_Y.Get_Out();
 
-  // ① OPS 世界系 → 上电车体系（固定安装映射，与航向无关）。
-  //    实测：车体前进(+) 使 OPS X 减小，车体左移(+) 使 OPS Y 增大，
-  //    即 车体 +X = OPS −X，车体 +Y = OPS +Y。
-  const float vx_zero = -vx_world;
-  const float vy_zero = +vy_world;
-
-  // ② 上电车体系 → 当前车体系。
-  //    车体系相对上电姿态顺时针转 ψ，则同一矢量的分量逆时针转 ψ，
-  //    直接使用标准旋转矩阵 R(ψ)。
+  // OPS yaw 俯视顺时针为正，车体 +X 向前、+Y 向左。
   const float yaw_rad =
       OPS_Yaw_Direction * Angle_Yaw * BASIC_MATH_DEG_TO_RAD;
   const float c = arm_cos_f32(yaw_rad);
   const float s = arm_sin_f32(yaw_rad);
 
-  const float vx_body = c * vx_zero - s * vy_zero;
-  const float vy_body = s * vx_zero + c * vy_zero;
+  // OPS 世界系速度 → 当前车体系速度，按四方向实测直接旋转。
+  const float vx_body = c * vx_world - s * vy_world;
+  const float vy_body = s * vx_world + c * vy_world;
 
   // ③ 车体系三自由度 → 四轮“前滚为正”的角速度，单位 rad/s。
   //    轮序 0=左前 1=左后 2=右后 3=右前，rotation 为自转项 ω·(lx+ly)。
@@ -173,46 +238,5 @@ void Class_Chassis_MW::Dynamics_Inverse_Resolution()
   for (int i = 0; i < 4; i++)
   {
     Target_Wheel_Omega[i] = Motor_Direction[i] * wheel_forward[i];
-  }
-}
-
-/**
- * @brief 输出到电机
- *
- */
-void Class_Chassis_MW::Output_To_Motor()
-{
-
-  switch (Chassis_Control_Type)
-  {
-    case (Chassis_Control_Type_DISABLE):
-    {
-      // 底盘失能
-      for (int i = 0; i < 4; i++)
-      {
-        Motor_Wheel[i].Set_Status_DISABLE();
-        osDelay(3);
-      }
-      break;
-    }
-    case (Chassis_Control_Type_NORMAL):
-    {
-      for (int i = 0; i < 4; i++)
-      {
-        Motor_Wheel[i].Set_Target_Omega(Target_Wheel_Omega[i]);
-        osDelay(3);
-      }
-      break;
-    }
-  }
-}
-
-
-void Class_Chassis_MW::Start_Motor()
-{
-  for (int i = 0; i < 4; i++)
-  {
-    Motor_Wheel[i].Set_Status_ENABLE();
-    osDelay(3);
   }
 }

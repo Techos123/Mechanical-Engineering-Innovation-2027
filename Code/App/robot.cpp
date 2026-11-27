@@ -6,6 +6,7 @@
 #include "task.h"
 
 #include "crt_decare.h"
+#include "crt_music.h"
 #include "crt_mw_v2.h"
 #include "drv_can.h"
 #include "drv_uart.h"
@@ -15,6 +16,7 @@
 osThreadId_t Chassis_ResolutionTaskHandle;
 osThreadId_t Chassis_ControlTaskHandle;
 osThreadId_t SynexHandle;
+osThreadId_t BootTaskHandle;
 
 Class_OPS ops;
 Class_Chassis_MW Chassis;
@@ -112,7 +114,7 @@ void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
     }
     case (8):
     {
-      Chassis.Set_Chassis_Control_Type(Chassis_Control_Type_DISABLE);
+      Chassis.Set_Manual_Disable(true);
       break;
     }
     case (9):
@@ -163,8 +165,10 @@ void Robot_Init()
 
   ops.Init(&huart1);
   UART_Init(&huart1, UART_OPS_Call_Back, 264);
-
+  // 清零改由开机任务在 3 s 后发送并等待 ACK，这里不再提前发送。
   Chassis.Init(&ops);
+  // 启动门控：开机任务清零并重锁目标航向之前禁止使能，底盘只发失能帧。
+  Chassis.Set_Manual_Disable(true);
   CAN_Init(&hcan1, CAN_Frame_Type::Extended, nullptr);
 
   // CAN_Init(&hcan2, CAN_Frame_Type::Extended, CAN2_PD42S1_Rx_Callback);
@@ -192,26 +196,85 @@ void OSTaskInit()
   // };
   // ArmTaskHandle = osThreadNew(StartARMTASK, NULL, &ArmTask_attributes);
 
+  const osThreadAttr_t BootTask_attributes = {
+      .name = "BootTask",
+      .stack_size = 1024,
+      // 40 = osPriorityHigh，高于解算(33)与下发(32)，调度器一启动先跑它。
+      .priority = osPriorityHigh,
+  };
+  BootTaskHandle = osThreadNew(StartBootTASK, NULL, &BootTask_attributes);
+
   const osThreadAttr_t Chassis_Resolution_attributes = {
       .name = "Chassis_ResolutionTask",
-      .stack_size = 1024 * 4,
-      .priority = osPriorityAboveNormal,
+      // 实测任务链峰值 < 400 B（含 FPU 上下文），1536 B 约 3 倍余量。
+      .stack_size = 1536,
+      // 解算任务必须高于下发任务：6 ms 与 12 ms 在 t=0/6/12 同刻唤醒，
+      // 解算先跑完，槽 2 才能拿到本拍结果而不是上一拍结果。
+      .priority = osPriorityAboveNormal1,
   };
   Chassis_ResolutionTaskHandle = osThreadNew(StartChassis_ResolutionTASK, NULL, &Chassis_Resolution_attributes);
 
   const osThreadAttr_t Chassis_Control_attributes = {
       .name = "Chassis_ControlTask",
-      .stack_size = 1024 * 4,
+      .stack_size = 1024,
       .priority = osPriorityAboveNormal,
   };
   Chassis_ControlTaskHandle = osThreadNew(StartChassis_ControlTASK, NULL, &Chassis_Control_attributes);
 
   const osThreadAttr_t Synex_attributes = {
       .name = "SynexTask",
-      .stack_size = 1024 * 4,
-      .priority = osPriorityAboveNormal,
+      .stack_size = 1024,
+      // 遥测是尽力而为：降到后台带，避免与下发任务同优先级时间片竞争。
+      .priority = osPriorityBelowNormal,
   };
   SynexHandle = osThreadNew(StartSYNEXTASK, NULL, &Synex_attributes);
+
+  /* 堆满时 osThreadNew 会静默返回 NULL，启动阶段直接拦住。 */
+  configASSERT(BootTaskHandle != nullptr);
+  configASSERT(Chassis_ResolutionTaskHandle != nullptr);
+  configASSERT(Chassis_ControlTaskHandle != nullptr);
+  configASSERT(SynexHandle != nullptr);
+  configASSERT(xPortGetFreeHeapSize() >= 2048U);
+}
+
+/**
+ * @brief 开机任务：开机音乐 3 s → 清零点位 → 等 ACK → 重锁目标航向 → 放开底盘 → 挂起
+ * @note 只跑一次。等待 ACK 不设超时：收不到就一直等，底盘保持失能，任务不会挂起。
+ *       清零点位后重新锁定目标航向，避免底盘一使能就转回清零前的朝向。
+ */
+void StartBootTASK(void *argument)
+{
+  // ── 1) 开机音乐 1123 ms + 静默 1877 ms = 3000 ms ─────────
+  //     乐谱改了要同步改 1877（2+200+3+200+3+200+15+500 = 1123）
+  Chariot_Music.Play_Startup();
+  HAL_Delay(1877U);
+
+  // ── 2) 发清零，阻塞等 ACK（不设超时）────────────────────
+  while (ops.Clear_Position() != HAL_OK)
+  {
+    HAL_Delay(1U); // 发送队列忙，稍后重发
+  }
+  for (;;)
+  {
+    const Struct_OPS_ACK_Data Ack = ops.Get_ACK_Data();
+    if (Ack.Command == OPS_Command_Clear_Position &&
+        Ack.Status == OPS_ACK_Status_OK)
+    {
+      break;
+    }
+    HAL_Delay(1U);
+  }
+
+  // ── 3) 等清零在位姿上生效（≈3 个遥测帧），再锁目标航向 ────
+  HAL_Delay(20U);
+  Target_Yaw = ops.Get_Angle_Yaw();  // 清零后实测航向≈0
+  Chassis.Set_Manual_Disable(false); // 门控放开
+
+  // ── 4) 挂起（函数不能 return）───────────────────────────
+  for (;;)
+  {
+    osThreadSuspend(NULL);
+  }
 }
 
 // void StartARMTASK(void *argument)
@@ -226,26 +289,46 @@ void OSTaskInit()
 //   }
 // }
 
+/**
+ * @brief 电机命令下发任务
+ * @note 判定与发送都封装在 Control_Wheel() 里：每轮先判一次许可，
+ *       再遍历 0~3 下发四条命令，内部用 osDelay(3) 撑出一轮 12 ms。
+ *       同一条总线上的不同命令之间必须 ≥2 ms：1 ms 节拍下 osDelay(3)
+ *       的实际延时为 (2, 3] ms，这是能证明该间隔的最小写法。
+ */
 void StartChassis_ControlTASK(void *argument)
 {
-
   for (;;)
   {
-    Chassis.Start_Motor();
-    Chassis.Control_PeriodElapsedCallback();
+    Chassis.Control_Wheel();
   }
 }
 
+/**
+ * @brief 底盘解算任务
+ * @note 6 ms 解算一次，与 OPS 6 ms 上报周期一致；
+ *       每 2 拍（12 ms）做一次 OPS 存活检测，检测周期必须大于上报周期。
+ */
 void StartChassis_ResolutionTASK(void *argument)
 {
+  uint8_t Alive_Divider = 0U;
 
   for (;;)
   {
     Chassis.Set_Target_Global_X(Target_Global_X);
     Chassis.Set_Target_Global_Y(Target_Global_Y);
     Chassis.Set_Target_Angle(Target_Yaw);
-    Chassis.TIM_2ms_Resolution_PeriodElapsedCallback();
-    osDelay(2U);
+
+    Chassis.TIM_6ms_Resolution_PeriodElapsedCallback();
+
+    if (++Alive_Divider >= 2U)
+    {
+      Alive_Divider = 0U;
+      ops.TIM_12ms_Alive_PeriodElapsedCallback();
+    }
+
+    Chassis.Update_Send_State();
+    osDelay(6U);
   }
 }
 
