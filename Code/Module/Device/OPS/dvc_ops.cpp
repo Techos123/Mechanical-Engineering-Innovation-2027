@@ -210,12 +210,12 @@ void Class_OPS::Data_Process()
   }
 }
 
-void Class_OPS::TIM_100ms_Alive_PeriodElapsedCallback()
+void Class_OPS::TIM_12ms_Alive_PeriodElapsedCallback()
 {
   const uint32_t Primask = __get_PRIMASK();
   __disable_irq();
   // 设备每发送一帧遥测，Sequence 递增 1（16 位循环），用不等比较即可判断是否前进。
-  // 每 100 ms 检查一次，序号一个周期未变化即判定离线。
+  // 每 12 ms 检查一次，序号一个周期未变化即判定离线。
   if (Data_Telemetry.Sequence != Last_Alive_Sequence)
   {
     Last_Alive_Sequence = Data_Telemetry.Sequence;

@@ -37,7 +37,10 @@ enum Enum_OPS_ACK_Status : uint8_t
   OPS_ACK_Status_Execution_Failed = 0x03,
 };
 
-/** @brief 最近一帧遥测。位置 mm，航向 deg，速度 mm/s，加速度 mm/s^2。 */
+/**
+ * @brief 最近一帧遥测。位置 mm，航向 deg，速度 mm/s，加速度 mm/s^2。
+ * @note 本层按协议原样换算数值，不归一化轴向或航向符号；项目方向约定见底盘模块。
+ */
 struct Struct_OPS_Telemetry_Data
 {
   uint16_t Sequence = 0;        // 设备发送的遥测帧递增序号，16 位循环计数
@@ -81,8 +84,9 @@ public:
   Struct_OPS_Telemetry_Data Get_Telemetry_Data() const;
   Struct_OPS_ACK_Data Get_ACK_Data() const;
   void UART_RxCpltCallback(uint8_t *Rx_Data, uint16_t Length);
-  // 由外部每 100 ms 调用；遥测序号一个周期未变化即判离线。
-  void TIM_100ms_Alive_PeriodElapsedCallback();
+  // 由外部每 12 ms 调用；遥测序号一个周期未变化即判离线。
+  // 调用周期必须大于设备的遥测发送周期（本工程为 6 ms），否则正常数据也会被判离线。
+  void TIM_12ms_Alive_PeriodElapsedCallback();
 
   // 返回 HAL_OK/HAL_BUSY/HAL_ERROR；HAL_OK 仅表示已提交发送，执行结果见 ACK。
   uint8_t Send_Command(Enum_OPS_Command Command, uint32_t Value = 0U);
