@@ -2,3 +2,5 @@ build
 mx.scratch
 !.settings
 CMakeUserPresets.json
+.doc/
+.agents/
