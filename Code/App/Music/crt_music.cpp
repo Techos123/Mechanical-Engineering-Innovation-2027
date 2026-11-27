@@ -1,6 +1,6 @@
 #include "crt_music.h"
 #include "brd_buzzer.h"
-#include "sys_delay.h"
+#include "main.h"
 
 namespace
 {
@@ -13,7 +13,8 @@ void Class_Music::Play_Note(const float &__Frequency, uint32_t __Duration_Ms)
 {
   Brd_Buzzer.Set_Sound(__Frequency, Startup_Loudness);
 
-  Delay_ms(__Duration_Ms);
+  // 开机任务独占 CPU：用 HAL_Delay 忙等，不让出调度。
+  HAL_Delay(__Duration_Ms);
 }
 
 void Class_Music::Play_Startup()

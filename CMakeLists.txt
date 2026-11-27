@@ -53,6 +53,8 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     Code/App/robot.cpp
+    Code/App/Music/crt_music.cpp
+    Code/Module/Board/Buzzer/brd_buzzer.cpp
     Code/App/Arm/crt_decare.cpp
     Code/Module/Device/Motor/Motor_PD42S1/dvc_motor_pd42s1.cpp
     Code/Module/Device/Motor/Motor_Servo/dvc_motor_servo.cpp
@@ -72,6 +74,8 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     Code/App
     Code/App/Arm
+    Code/App/Music
+    Code/Module/Board/Buzzer
     Code/Module/Device/Motor/Motor_PD42S1
     Code/Module/Device/Motor/Motor_Servo
     Code/BSP/Driver/CAN
