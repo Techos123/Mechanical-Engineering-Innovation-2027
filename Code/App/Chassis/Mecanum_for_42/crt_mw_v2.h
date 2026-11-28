@@ -134,8 +134,8 @@ public:
 protected:
   // 几何尺寸，单位 m，轮距为半轴距/半轮距。
   const float Wheel_Radius = 0.0375f;
-  const float Wheel_Point_X = 0.150f;
-  const float Wheel_Point_Y = 0.150f;
+  const float Wheel_Point_X = 0.1135f;
+  const float Wheel_Point_Y = 0.1135f;
 
   // OPS 约定下的目标航向，deg，顺时针为正。
   float Target_Angle = 0.0f;

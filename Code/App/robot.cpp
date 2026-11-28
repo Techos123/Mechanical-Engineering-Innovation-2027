@@ -226,6 +226,7 @@ void OSTaskInit()
       .stack_size = 1024,
       // 遥测是尽力而为：降到后台带，避免与下发任务同优先级时间片竞争。
       .priority = osPriorityBelowNormal,
+
   };
   SynexHandle = osThreadNew(StartSYNEXTASK, NULL, &Synex_attributes);
 
@@ -249,6 +250,7 @@ void StartBootTASK(void *argument)
   Chariot_Music.Play_Startup();
   HAL_Delay(1877U);
 
+
   // ── 2) 发清零，阻塞等 ACK（不设超时）────────────────────
   while (ops.Clear_Position() != HAL_OK)
   {
@@ -270,10 +272,13 @@ void StartBootTASK(void *argument)
   Target_Yaw = ops.Get_Angle_Yaw();  // 清零后实测航向≈0
   Chassis.Set_Manual_Disable(false); // 门控放开
 
+  
+  
   // ── 4) 挂起（函数不能 return）───────────────────────────
   for (;;)
   {
     osThreadSuspend(NULL);
+    osDelay(1000U);
   }
 }
 
