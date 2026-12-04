@@ -13,11 +13,13 @@
 #include "dvc_ops.h"
 #include "dvc_synex.h"
 
+osThreadId_t ArmTaskHandle;
 osThreadId_t Chassis_ResolutionTaskHandle;
 osThreadId_t Chassis_ControlTaskHandle;
 osThreadId_t SynexHandle;
 osThreadId_t BootTaskHandle;
 
+Class_Arm_Decare arm;
 Class_OPS ops;
 Class_Chassis_MW Chassis;
 Class_Serialplot Synex;
@@ -33,15 +35,15 @@ float kp = 0.0f;
 float ki = 0.0f;
 float kd = 0.0f;
 
-// static void CAN2_PD42S1_Rx_Callback(CAN_RxHeaderTypeDef &Header,
-//                                     uint8_t *Buffer)
-// {
-//   arm.CAN_RxCpltCallback(Header, Buffer);
-// }
+static void CAN2_PD42S1_Rx_Callback(CAN_RxHeaderTypeDef &Header,
+                                    uint8_t *Buffer)
+{
+  arm.CAN_RxCpltCallback(Header, Buffer);
+}
 
-// int jiont1 = 0;
-// int jiont2 = 0;
-// int jiont3 = 0;
+int jiont1 = 0;
+int jiont2 = 0;
+int jiont3 = 0;
 
 Enum_Gripper_State gripper_state = Closed;
 
@@ -60,7 +62,11 @@ static char Variable_Assignment_List[][SERIALPLOT_RX_VARIABLE_ASSIGNMENT_MAX_LEN
     "ai",
     "ad",
     "aiom",
-    "aom"
+    "aom",
+    "jiont1",
+    "jiont2",
+    "jiont3",
+    "gripper"
 
 };
 
@@ -142,6 +148,26 @@ void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
       Chassis.Set_Yaw_Out_Max(Synex.Get_Variable_Value());
       break;
     }
+    case (14):
+    {
+      jiont1 = static_cast<int>(Synex.Get_Variable_Value() * 10);
+      break;
+    }
+    case (15):
+    {
+      jiont2 = static_cast<int>(Synex.Get_Variable_Value() * 10);
+      break;
+    }
+    case (16):
+    {
+      jiont3 = static_cast<int>(Synex.Get_Variable_Value() * 10);
+      break;
+    }
+    case (17):
+    {
+      gripper_state = (gripper_state == Open) ? Closed : Open;
+      break;
+    }
 
     default:
       break;
@@ -171,9 +197,9 @@ void Robot_Init()
   Chassis.Set_Manual_Disable(true);
   CAN_Init(&hcan1, CAN_Frame_Type::Extended, nullptr);
 
-  // CAN_Init(&hcan2, CAN_Frame_Type::Extended, CAN2_PD42S1_Rx_Callback);
+  CAN_Init(&hcan2, CAN_Frame_Type::Extended, CAN2_PD42S1_Rx_Callback);
 
-  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 14, (char **)Variable_Assignment_List, Serialplot_Data_Type_INT32);
+  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 18, (char **)Variable_Assignment_List, Serialplot_Data_Type_INT32);
   UART_Init(&huart6, UART_Synex_Call_Back, 512);
 
   OSTaskInit(); // 创建基础任务
@@ -188,14 +214,6 @@ void Robot_Init()
  */
 void OSTaskInit()
 {
-  // const osThreadAttr_t ArmTask_attributes = {
-
-  //     .name = "ArmTask",
-  //     .stack_size = 1024 * 4,
-  //     .priority = osPriorityAboveNormal,
-  // };
-  // ArmTaskHandle = osThreadNew(StartARMTASK, NULL, &ArmTask_attributes);
-
   const osThreadAttr_t BootTask_attributes = {
       .name = "BootTask",
       .stack_size = 1024,
@@ -221,6 +239,13 @@ void OSTaskInit()
   };
   Chassis_ControlTaskHandle = osThreadNew(StartChassis_ControlTASK, NULL, &Chassis_Control_attributes);
 
+  const osThreadAttr_t ArmTask_attributes = {
+      .name = "ArmTask",
+      .stack_size = 1024,
+      .priority = osPriorityNormal,
+  };
+  ArmTaskHandle = osThreadNew(StartARMTASK, NULL, &ArmTask_attributes);
+
   const osThreadAttr_t Synex_attributes = {
       .name = "SynexTask",
       .stack_size = 1024,
@@ -234,6 +259,7 @@ void OSTaskInit()
   configASSERT(BootTaskHandle != nullptr);
   configASSERT(Chassis_ResolutionTaskHandle != nullptr);
   configASSERT(Chassis_ControlTaskHandle != nullptr);
+  configASSERT(ArmTaskHandle != nullptr);
   configASSERT(SynexHandle != nullptr);
   configASSERT(xPortGetFreeHeapSize() >= 2048U);
 }
@@ -249,7 +275,6 @@ void StartBootTASK(void *argument)
   //     乐谱改了要同步改 1877（2+200+3+200+3+200+15+500 = 1123）
   Chariot_Music.Play_Startup();
   HAL_Delay(1877U);
-
 
   // ── 2) 发清零，阻塞等 ACK（不设超时）────────────────────
   while (ops.Clear_Position() != HAL_OK)
@@ -272,27 +297,26 @@ void StartBootTASK(void *argument)
   Target_Yaw = ops.Get_Angle_Yaw();  // 清零后实测航向≈0
   Chassis.Set_Manual_Disable(false); // 门控放开
 
-  
-  
   // ── 4) 挂起（函数不能 return）───────────────────────────
   for (;;)
   {
-    osThreadSuspend(NULL);
-    osDelay(1000U);
+    // osThreadSuspend(NULL);
+    // osDelay(1000U);
+    osThreadSuspend(osThreadGetId());
   }
 }
 
-// void StartARMTASK(void *argument)
-// {
-//   arm.Init();
+void StartARMTASK(void *argument)
+{
+  arm.Init();
 
-//   for (;;)
-//   {
-//     arm.Set_Pose(jiont1, jiont2, jiont3, gripper_state);
-//     arm.Process_Position_Query();
-//     osDelay(2U);
-//   }
-// }
+  for (;;)
+  {
+    arm.Set_Pose(jiont1, jiont2, jiont3, gripper_state);
+    arm.Process_Position_Query();
+    osDelay(2U);
+  }
+}
 
 /**
  * @brief 电机命令下发任务
@@ -339,6 +363,9 @@ void StartChassis_ResolutionTASK(void *argument)
 
 void StartSYNEXTASK(void *argument)
 {
+  float joint1_float = 0.0f;
+  float joint2_float = 0.0f;
+  float joint3_float = 0.0f;
 
   for (;;)
   {
@@ -349,7 +376,23 @@ void StartSYNEXTASK(void *argument)
 
     Now_Yaw = ops.Get_Angle_Yaw();
 
-    Synex.Set_Data(&Target_Global_X, &Now_Global_X, &Target_Global_Y, &Now_Global_Y, &Target_Yaw, &Now_Yaw, &kp, &ki, &kd);
+    joint1_float = static_cast<float>(jiont1);
+    joint2_float = static_cast<float>(jiont2);
+    joint3_float = static_cast<float>(jiont3);
+
+    Synex.Set_Data(
+        &Target_Global_X,
+        &Now_Global_X,
+        &Target_Global_Y,
+        &Now_Global_Y,
+        &Target_Yaw,
+        &Now_Yaw,
+        &kp,
+        &ki,
+        &kd,
+        &joint1_float,
+        &joint2_float,
+        &joint3_float);
     Synex.JustFloat_Output();
     osDelay(2);
   }
