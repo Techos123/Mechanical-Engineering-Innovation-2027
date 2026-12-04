@@ -58,6 +58,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Code/App/Arm/crt_decare.cpp
     Code/Module/Device/Motor/Motor_PD42S1/dvc_motor_pd42s1.cpp
     Code/Module/Device/Motor/Motor_Servo/dvc_motor_servo.cpp
+    Code/Module/Device/WS2812/dvc_ws2812.cpp
     Code/BSP/Driver/CAN/drv_can.cpp
     Code/BSP/System/Timestamp/sys_timestamp.cpp
     Code/Module/Algorithm/Basic/alg_basic.cpp
@@ -78,6 +79,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Code/Module/Board/Buzzer
     Code/Module/Device/Motor/Motor_PD42S1
     Code/Module/Device/Motor/Motor_Servo
+    Code/Module/Device/WS2812
     Code/BSP/Driver/CAN
     Code/BSP/System/Timestamp
     Code/Module/Algorithm/Basic
