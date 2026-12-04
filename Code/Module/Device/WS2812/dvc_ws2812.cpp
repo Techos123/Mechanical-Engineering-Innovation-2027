@@ -29,12 +29,19 @@ void Class_WS2812::Init(TIM_HandleTypeDef *htim, uint32_t Channel, uint8_t LED_C
     {
         Pixel_Colors[i] = WS2812_COLOR_BLACK;
     }
+
+    Encode_Frame();
 }
 
 void Class_WS2812::Set_Pixel(uint8_t Index, const Struct_WS2812_Color &Color)
 {
     // 更新指定像素的颜色，Index 从 0 开始。
     Pixel_Colors[Index] = Color;
+
+    if (!DMA_Busy)
+    {
+        Encode_Frame();
+    }
 }
 
 void Class_WS2812::Set_All(const Struct_WS2812_Color &Color)
@@ -43,6 +50,11 @@ void Class_WS2812::Set_All(const Struct_WS2812_Color &Color)
     for (uint8_t i = 0U; i < LED_Count; ++i)
     {
         Pixel_Colors[i] = Color;
+    }
+
+    if (!DMA_Busy)
+    {
+        Encode_Frame();
     }
 }
 
@@ -76,23 +88,20 @@ HAL_StatusTypeDef Class_WS2812::Show()
         return HAL_BUSY;
     }
 
-    Encode_Frame();
-
-    // 预先写入首位的比较值，由该比较事件启动后续 DMA 发送序列。
-    __HAL_TIM_SET_COMPARE(TIM_Handler, TIM_Channel, PWM_Buffer[0]);
+    // 零占空比时隙保持输出低电平，CC3 比较事件从缓冲区搬运首个数据值。
+    __HAL_TIM_SET_COMPARE(TIM_Handler, TIM_Channel, 0U);
     // 产生更新事件并复位计数器，清除启动前遗留的通道和更新标志。
     __HAL_TIM_GENERATE_EVENT(TIM_Handler, TIM_EVENTSOURCE_UPDATE);
     __HAL_TIM_SET_COUNTER(TIM_Handler, 0U);
     __HAL_TIM_CLEAR_FLAG(TIM_Handler, TIM_FLAG_CC3 | TIM_FLAG_UPDATE);
 
     DMA_Busy = true;
-    // 首位已预装到比较寄存器，DMA 从缓冲区第二项开始发送。
     const uint16_t dma_length = static_cast<uint16_t>(
-        LED_Count * BITS_PER_LED + RESET_SLOT_COUNT - 1U);
+        LED_Count * BITS_PER_LED + RESET_SLOT_COUNT);
     const HAL_StatusTypeDef status = HAL_TIM_PWM_Start_DMA(
         TIM_Handler,
         TIM_Channel,
-        reinterpret_cast<const uint32_t *>(&PWM_Buffer[1]),
+        reinterpret_cast<const uint32_t *>(&PWM_Buffer[0]),
         dma_length);
 
     if (status != HAL_OK)
@@ -115,6 +124,7 @@ void Class_WS2812::PWM_DMA_Complete_Callback(TIM_HandleTypeDef *htim)
     // 停止 PWM-DMA 并标记发送完成。
     (void)HAL_TIM_PWM_Stop_DMA(TIM_Handler, TIM_Channel);
     DMA_Busy = false;
+    Encode_Frame();
 }
 
 void Class_WS2812::Encode_Frame()
