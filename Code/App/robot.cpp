@@ -4,25 +4,32 @@
 #include "cmsis_os.h"
 #include "main.h"
 #include "task.h"
+#include "tim.h"
 
 #include "crt_decare.h"
 #include "crt_music.h"
 #include "crt_mw_v2.h"
 #include "drv_can.h"
 #include "drv_uart.h"
+#include "dvc_motor_servo.h"
 #include "dvc_ops.h"
 #include "dvc_synex.h"
+#include "dvc_ws2812.h"
 
 osThreadId_t ArmTaskHandle;
 osThreadId_t Chassis_ResolutionTaskHandle;
 osThreadId_t Chassis_ControlTaskHandle;
 osThreadId_t SynexHandle;
 osThreadId_t BootTaskHandle;
+osThreadId_t Fill_LightTaskHandle;
+osThreadId_t GimbalTaskHandle;
 
 Class_Arm_Decare arm;
 Class_OPS ops;
 Class_Chassis_MW Chassis;
 Class_Serialplot Synex;
+Class_WS2812 Fill_Light;
+Class_Motor_Servo Gimbal_Servo;
 
 float Target_Global_X = 0.0f;
 float Now_Global_X = 0.0f;
@@ -34,6 +41,12 @@ float Now_Yaw = 0.0f;
 float kp = 0.0f;
 float ki = 0.0f;
 float kd = 0.0f;
+
+// 上位机下发的白光亮度：USART6 中断写，光照任务读。
+volatile uint8_t Fill_Light_Brightness = 0U;
+
+// 上位机下发的云台目标角度（度）：USART6 中断写，云台任务读。
+volatile float Gimbal_Target_Angle = 0.0f;
 
 static void CAN2_PD42S1_Rx_Callback(CAN_RxHeaderTypeDef &Header,
                                     uint8_t *Buffer)
@@ -66,7 +79,9 @@ static char Variable_Assignment_List[][SERIALPLOT_RX_VARIABLE_ASSIGNMENT_MAX_LEN
     "jiont1",
     "jiont2",
     "jiont3",
-    "gripper"
+    "gripper",
+    "light",
+    "gimbal"
 
 };
 
@@ -168,6 +183,18 @@ void UART_Synex_Call_Back(uint8_t *Buffer, uint16_t Length)
       gripper_state = (gripper_state == Open) ? Closed : Open;
       break;
     }
+    case (18):
+    {
+      // 上位机保证取值 0~255，这里不做钳制。
+      Fill_Light_Brightness = static_cast<uint8_t>(Synex.Get_Variable_Value());
+      break;
+    }
+    case (19):
+    {
+      // 单位度，允许小数；超范围由舵机类限幅到 [0, 360]。
+      Gimbal_Target_Angle = Synex.Get_Variable_Value();
+      break;
+    }
 
     default:
       break;
@@ -178,6 +205,9 @@ void UART_OPS_Call_Back(uint8_t *Buffer, uint16_t Length)
 {
   ops.UART_RxCpltCallback(Buffer, Length);
 }
+
+static void StartFill_LightTASK(void *argument);
+static void StartGimbalTASK(void *argument);
 
 void Robot_Init()
 {
@@ -199,8 +229,13 @@ void Robot_Init()
 
   CAN_Init(&hcan2, CAN_Frame_Type::Extended, CAN2_PD42S1_Rx_Callback);
 
-  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 18, (char **)Variable_Assignment_List, Serialplot_Data_Type_INT32);
+  Synex.Init(&huart6, Serialplot_Checksum_8_ENABLE, 20, (char **)Variable_Assignment_List, Serialplot_Data_Type_INT32);
   UART_Init(&huart6, UART_Synex_Call_Back, 512);
+
+  if (Fill_Light.Init(&htim8, TIM_CHANNEL_3, 8U) != HAL_OK)
+  {
+    Error_Handler();
+  }
 
   OSTaskInit(); // 创建基础任务
 
@@ -255,12 +290,32 @@ void OSTaskInit()
   };
   SynexHandle = osThreadNew(StartSYNEXTASK, NULL, &Synex_attributes);
 
+  const osThreadAttr_t Fill_Light_attributes = {
+      .name = "Fill_LightTask",
+      // 最深调用链 Set_RGB → Set_All 约 150 B，加 FPU 异常帧 104 B，余量约 250 B。
+      .stack_size = 512,
+      // 纯显示刷新、100 ms 一次：最低业务优先级，不与控制环竞争。
+      .priority = osPriorityLow,
+  };
+  Fill_LightTaskHandle = osThreadNew(StartFill_LightTASK, NULL, &Fill_Light_attributes);
+
+  const osThreadAttr_t Gimbal_attributes = {
+      .name = "GimbalTask",
+      // 一次 Init 加每 50 ms 一次限幅与 CCR 写入，调用链不足 100 B。
+      .stack_size = 512,
+      // 慢速执行器刷新、与控制环无关：最低业务优先级。
+      .priority = osPriorityLow,
+  };
+  GimbalTaskHandle = osThreadNew(StartGimbalTASK, NULL, &Gimbal_attributes);
+
   /* 堆满时 osThreadNew 会静默返回 NULL，启动阶段直接拦住。 */
   configASSERT(BootTaskHandle != nullptr);
   configASSERT(Chassis_ResolutionTaskHandle != nullptr);
   configASSERT(Chassis_ControlTaskHandle != nullptr);
   configASSERT(ArmTaskHandle != nullptr);
   configASSERT(SynexHandle != nullptr);
+  configASSERT(Fill_LightTaskHandle != nullptr);
+  configASSERT(GimbalTaskHandle != nullptr);
   configASSERT(xPortGetFreeHeapSize() >= 2048U);
 }
 
@@ -395,5 +450,42 @@ void StartSYNEXTASK(void *argument)
         &joint3_float);
     Synex.JustFloat_Output();
     osDelay(2);
+  }
+}
+
+/**
+ * @brief 白光亮度跟随任务：每 100 ms 直接按上位机当前值刷新整条灯带。
+ * @note 不做变化比较，也不做 0~255 钳制，取值范围由上位机保证。
+ *       Set_RGB 只写颜色缓存，实际发送由驱动在帧边界完成。
+ */
+static void StartFill_LightTASK(void *argument)
+{
+  for (;;)
+  {
+    const uint8_t Brightness = Fill_Light_Brightness;
+    Fill_Light.Set_RGB(Brightness, Brightness, Brightness);
+    osDelay(100U);
+  }
+}
+
+/**
+ * @brief 云台任务：每 50 ms 把上位机最新角度下发到 TIM1_CH2 舵机
+ * @note 初始化放在任务内而不是 Robot_Init：TIM1 的主输出（MOE）由同一组的
+ *       CH1、CH2 共用，提前启动 CH2 会连带打开夹爪通道的输出，改变机械臂
+ *       任务接管前的上电时序。本任务优先级低于机械臂任务，Init 时 CH1
+ *       已经带有有效脉宽。
+ *       TIM1 计数频率 1 MHz、ARR = 19999（50 Hz），与舵机类约定一致；
+ *       本任务只写 CCR2，CH1 由机械臂任务独立管理。
+ */
+static void StartGimbalTASK(void *argument)
+{
+  // 360 度行程、上电默认 0 度；0 度对应 500 us，360 度对应 2500 us。
+  Gimbal_Servo.Init(&htim1, TIM_CHANNEL_2, 0.0f, 360.0f, 1000000U);
+
+  for (;;)
+  {
+    // 没收到上位机数据时保持下发默认 0 度；超范围由舵机类限幅到 [0, 360]。
+    Gimbal_Servo.Set_Target_Angle(Gimbal_Target_Angle);
+    osDelay(50U);
   }
 }
