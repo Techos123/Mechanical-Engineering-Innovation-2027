@@ -324,7 +324,7 @@ void HAL_TIM_Base_MspInit(TIM_HandleTypeDef* tim_baseHandle)
     hdma_tim8_ch3.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
     hdma_tim8_ch3.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
     hdma_tim8_ch3.Init.Mode = DMA_NORMAL;
-    hdma_tim8_ch3.Init.Priority = DMA_PRIORITY_LOW;
+    hdma_tim8_ch3.Init.Priority = DMA_PRIORITY_MEDIUM;
     hdma_tim8_ch3.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
     if (HAL_DMA_Init(&hdma_tim8_ch3) != HAL_OK)
     {
