@@ -59,10 +59,11 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     Code/Module/Device/Motor/Motor_PD42S1/dvc_motor_pd42s1.cpp
     Code/Module/Device/Motor/Motor_Servo/dvc_motor_servo.cpp
     Code/Module/Device/WS2812/dvc_ws2812.cpp
+    Code/Module/Communication/ROS/ros_protocol.cpp
     Code/BSP/Driver/CAN/drv_can.cpp
+    Code/BSP/Driver/USB/drv_usb.cpp
     Code/BSP/System/Timestamp/sys_timestamp.cpp
     Code/Module/Algorithm/Basic/alg_basic.cpp
-    Code/Module/Device/Synex/dvc_synex.cpp
     Code/BSP/Driver/UART/drv_uart.cpp
     Code/Module/Device/OPS/dvc_ops.cpp
     Code/App/Chassis/Mecanum_for_42/crt_mw_v2.cpp
@@ -80,10 +81,11 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     Code/Module/Device/Motor/Motor_PD42S1
     Code/Module/Device/Motor/Motor_Servo
     Code/Module/Device/WS2812
+    Code/Module/Communication/ROS
     Code/BSP/Driver/CAN
+    Code/BSP/Driver/USB
     Code/BSP/System/Timestamp
     Code/Module/Algorithm/Basic
-    Code/Module/Device/Synex
     Code/BSP/Driver/UART
     Code/Module/Device/OPS
     Code/App/Chassis/Mecanum_for_42

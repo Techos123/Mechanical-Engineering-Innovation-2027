@@ -14,10 +14,10 @@ extern "C"
   void Robot_Init(void);
   void OSTaskInit();
   void StartBootTASK(void *argument);
+  void StartROSTASK(void *argument);
   void StartARMTASK(void *argument);
   void StartChassis_ResolutionTASK(void *argument);
   void StartChassis_ControlTASK(void *argument);
-  void StartSYNEXTASK(void *argument);
 
 #ifdef __cplusplus
 }

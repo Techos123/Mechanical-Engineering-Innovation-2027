@@ -71,6 +71,16 @@ public:
 
   void Process_Position_Query();
 
+  inline bool Get_Joint_Position_Reached(uint8_t Joint_Index) const
+  {
+    return Motor_Joint[Joint_Index].Get_Position_Reached();
+  }
+
+  inline void Brake_Joint(uint8_t Joint_Index)
+  {
+    Motor_Joint[Joint_Index].Brake();
+  }
+
   void CAN_RxCpltCallback(const CAN_RxHeaderTypeDef &Rx_Header,
                           const uint8_t *Rx_Buffer);
 
