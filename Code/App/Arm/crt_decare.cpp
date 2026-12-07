@@ -28,13 +28,13 @@ void Class_Arm_Decare::Init(float Gripper_Max_Angle)
 {
   Motor_Joint[0].Init_Absolute_Position_Mode(
       &hcan2, 0x05U, 5, 100,
-      82900, -8800);
+      104919, 12784);
   Motor_Joint[1].Init_Absolute_Position_Mode(
       &hcan2, 0x06U, 50, 300,
-      150800, -10500);
+      154014, -6844);
   Motor_Joint[2].Init_Absolute_Position_Mode(
       &hcan2, 0x07U, 50, 300,
-      112000, -148100);
+      108188, -159124);
   Query_Motor_Index = 0U;
 
   Motor_Gripper.Init(

@@ -31,9 +31,9 @@ struct Struct_Arm_Pose
   Enum_Gripper_State Gripper_State;
 };
 
-// 初始化位姿：三个关节暂定编码器 0，夹爪张开。
+// 初始化位姿：按通信协议中的编码器初值设置，夹爪张开。
 inline constexpr Struct_Arm_Pose Arm_Init_Pose = {
-    {-8800, 150800, 112000}, Open};
+    {23118, 0, -51200}, Open};
 
 /**
  * @brief CAN2 三关节机械臂，TIM1 CH1 PWM 舵机夹爪
