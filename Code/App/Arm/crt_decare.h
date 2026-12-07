@@ -33,7 +33,7 @@ struct Struct_Arm_Pose
 
 // 初始化位姿：三个关节暂定编码器 0，夹爪张开。
 inline constexpr Struct_Arm_Pose Arm_Init_Pose = {
-    {0, 0, 0}, Open};
+    {-8800, 150800, 112000}, Open};
 
 /**
  * @brief CAN2 三关节机械臂，TIM1 CH1 PWM 舵机夹爪
@@ -50,8 +50,6 @@ inline constexpr Struct_Arm_Pose Arm_Init_Pose = {
 class Class_Arm_Decare
 {
 public:
-  
-
   // 舵机物理最大转角默认 180 度，应按实际舵机规格传入。
   // 初始化设备后，内部发送一次 Arm_Init_Pose，不执行零点标定。
   void Init(float Gripper_Max_Angle = 180.0f);
@@ -81,8 +79,6 @@ protected:
 
   Class_Motor_PD42S1 Motor_Joint[3];
   Class_Motor_Servo Motor_Gripper;
-
-  
 };
 
 #endif // CRT_DECARE_H
