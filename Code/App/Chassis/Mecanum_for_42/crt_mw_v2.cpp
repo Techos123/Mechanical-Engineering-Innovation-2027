@@ -52,13 +52,13 @@ void Class_Chassis_MW::Init(Class_OPS *__OPS)
 
   // 位置 PID：输入 mm，输出 m/s。时间片 0.006 s = 解算周期 6 ms。
   PID_Global_X.Init(
-      0.002f, 0.0f, 0.0f, 0.0f, 0.0f, 0.6f, 0.006f);
+      0.0020f, 0.0f, 0.0f, 0.0f, 0.0f, 0.6f, 0.006f);
   PID_Global_Y.Init(
-      0.002f, 0.0f, 0.0f, 0.0f, 0.0f, 0.6f, 0.006f);
+      0.0020f, 0.0f, 0.0f, 0.0f, 0.0f, 0.6f, 0.006f);
 
   // 航向 PID：输入 deg，输出 rad/s。时间片同为 6 ms。
   PID_YawAngle.Init(
-      0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 1.5f, 0.006f, 0.01f);
+      0.1f, 0.0f, 0.0f, 0.0f, 0.0f, 1.5f, 0.006f, 0.01f);
 
   Motor_Wheel[0].Init_Speed_Mode(&hcan1, 0x01U, 1.0f, 5U);
   Motor_Wheel[1].Init_Speed_Mode(&hcan1, 0x02U, 1.0f, 5U);
