@@ -27,7 +27,7 @@ constexpr float Gripper_Angle_Of(Enum_Gripper_State State)
 void Class_Arm_Decare::Init(float Gripper_Max_Angle)
 {
   Motor_Joint[0].Init_Absolute_Position_Mode(
-      &hcan2, 0x05U, 5, 100,
+      &hcan2, 0x05U, 2, 100,
       104919, 12784);
   Motor_Joint[1].Init_Absolute_Position_Mode(
       &hcan2, 0x06U, 50, 300,
